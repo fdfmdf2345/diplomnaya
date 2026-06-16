@@ -1,0 +1,666 @@
+Листинг исходного кода информационной системы.
+Файл создания базы данных (schema.sql).
+CREATE TABLE EquipmentType (
+    type_id SERIAL PRIMARY KEY,
+    type_name VARCHAR(50) NOT NULL,
+    specialization VARCHAR(50)
+);
+CREATE TABLE Manufacturers (
+    manufacturer_id SERIAL PRIMARY KEY,
+    company_name VARCHAR(100) NOT NULL,
+    country VARCHAR(50),
+    contact_email VARCHAR(100),
+    phone_number VARCHAR(20)
+);
+CREATE TABLE Rooms (
+    room_id SERIAL PRIMARY KEY,
+    room_number VARCHAR(10) NOT NULL,
+    purpose VARCHAR(50),
+    floor INT,
+    area DECIMAL(10,2)
+);
+CREATE TABLE Departments (
+    department_id SERIAL PRIMARY KEY,
+    dept_name VARCHAR(100) NOT NULL,
+    office_location VARCHAR(100)
+);
+CREATE TABLE Equipment (
+    equipment_id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    type_id INT,
+    manufacturer_id INT,
+    serial_number VARCHAR(50) UNIQUE NOT NULL,
+    room_id INT,
+    status VARCHAR(50) DEFAULT 'В работе',
+    
+
+
+
+
+
+
+purchase_date DATE,
+    warranty_expiration DATE,
+    FOREIGN KEY (type_id) REFERENCES EquipmentType(type_id),
+    FOREIGN KEY (manufacturer_id) REFERENCES Manufacturers(manufacturer_id),
+    FOREIGN KEY (room_id) REFERENCES Rooms(room_id)
+);
+CREATE TABLE Employees (
+    employee_id SERIAL PRIMARY KEY,
+    first_name VARCHAR(50) NOT NULL,
+    last_name VARCHAR(50) NOT NULL,
+    position VARCHAR(50),
+    department_id INT,
+    email VARCHAR(100),
+    phone VARCHAR(20),
+    FOREIGN KEY (department_id) REFERENCES Departments(department_id)
+);
+CREATE TABLE Users (
+    user_id SERIAL PRIMARY KEY,
+    full_name VARCHAR(100) NOT NULL,
+    position VARCHAR(50),
+    department_id INT,
+    room_id INT,
+    FOREIGN KEY (department_id) REFERENCES Departments(department_id),
+    FOREIGN KEY (room_id) REFERENCES Rooms(room_id)
+);
+CREATE TABLE EquipmentUsage (
+    usage_id SERIAL PRIMARY KEY,
+    equipment_id INT,
+    user_id INT,
+    start_date DATE NOT NULL,
+    end_date DATE,
+    FOREIGN KEY (equipment_id) REFERENCES Equipment(equipment_id),
+    FOREIGN KEY (user_id) REFERENCES Users(user_id)
+);
+
+
+
+
+
+Файл конфигурации подключения к БД (db.php)
+<?php
+$host = '127.0.0.1';
+$db   = 'postgres'; 
+$user = 'postgres';
+$pass = '123456'; // 
+$port = '5432';
+$dsn = "pgsql:host=$host;port=$port;dbname=$db;";
+$options = [
+    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    PDO::ATTR_EMULATE_PREPARES   => false,
+];
+try {
+    $pdo = new PDO($dsn, $user, $pass, $options);
+} catch (\PDOException $e) {
+    die("Ошибка подключения: " . $e->getMessage());
+}
+?>
+Файл навигационного меню и дизайна (header.php)
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Система учета - АО НИКИРЭТ</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f4; margin: 0; padding: 0; }
+       
+        .navbar { background-color: #333; overflow: hidden; padding: 10px; }
+        .navbar a { float: left; color: white; text-decoration: none; padding: 10px 20px; font-weight: bold; border-radius: 5px; margin-right: 5px; }
+       
+
+
+
+
+
+
+ .navbar a:hover { background-color: #555; }
+        .container { padding: 20px; }
+        table { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 20px; }
+        th, td { border: 1px solid #ccc; padding: 10px; text-align: left; }
+        th { background: #007bff; color: white; }
+        .btn-add { display: inline-block; padding: 10px 15px; background: #28a745; color: white; text-decoration: none; border-radius: 5px; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+<div class="navbar">
+  <a href="index.php">Главная (Оборудование)</a>
+  <a href="types.php">Типы оборудования</a>
+  <a href="manufacturers.php">Производители</a>
+</div>
+<div class="container">
+Главная страница приложения (index.php)
+<?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+
+require_once 'db.php';
+include 'header.php'; 
+$sql = "
+    SELECT 
+        e.equipment_id, e.name AS equipment_name, t.type_name, m.company_name, 
+        e.serial_number, r.room_number, e.status, u.full_name AS current_user
+    FROM Equipment e
+    LEFT JOIN EquipmentType t ON e.type_id = t.type_id
+    LEFT JOIN Manufacturers m ON e.manufacturer_id = m.manufacturer_id
+    LEFT JOIN Rooms r ON e.room_id = r.room_id
+    
+
+
+
+
+
+LEFT JOIN EquipmentUsage eu ON e.equipment_id = eu.equipment_id AND eu.end_date IS NULL
+    LEFT JOIN Users u ON eu.user_id = u.user_id
+    ORDER BY e.equipment_id ASC
+";
+
+$stmt = $pdo->query($sql);
+$equipments = $stmt->fetchAll();
+?>
+    <h2>Оборудование АО "НИКИРЭТ"</h2>
+    <a href="create.php" class="btn-add">+ Добавить оборудование</a>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Название</th>
+                <th>Тип</th>
+                <th>Производитель</th>
+                <th>Серийный номер</th>
+                <th>Кабинет</th>
+                <th>Ответственный</th>
+                <th>Статус</th>
+                <th>Действия</th> </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($equipments as $row): ?>
+            <tr>
+                <td><?= htmlspecialchars($row['equipment_id']) ?></td>
+                <td><?= htmlspecialchars($row['equipment_name']) ?></td>
+                <td><?= htmlspecialchars($row['type_name']) ?></td>
+                <td><?= htmlspecialchars($row['company_name']) ?></td>
+                
+
+
+
+
+
+
+
+<td><?= htmlspecialchars($row['serial_number']) ?></td>
+                <td><?= htmlspecialchars($row['room_number']) ?></td>
+                
+                <td>
+                    <?php if ($row['current_user']): ?>
+                        <strong><?= htmlspecialchars($row['current_user']) ?></strong>
+                    <?php else: ?>
+                        <span style="color: #888;">Свободно</span>
+                    <?php endif; ?>
+                </td>
+                
+                <td><?= htmlspecialchars($row['status']) ?></td>
+
+                <td>
+                    <a href="edit.php?id=<?= $row['equipment_id'] ?>" style="color: blue; text-decoration: none; margin-right: 10px;">✎ Ред.</a>
+                    <a href="delete.php?id=<?= $row['equipment_id'] ?>" 
+                       style="color: red; text-decoration: none;" 
+                       onclick="return confirm('Вы уверены, что хотите удалить это оборудование?');">✖ Удал.</a>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+</table>
+
+</div> </body>
+</html>
+
+
+
+
+
+
+
+
+Файл добавления оборудования (create.php)
+<?php
+require 'db.php';
+require 'header.php';
+$usersStmt = $pdo->query("SELECT user_id, full_name FROM Users ORDER BY full_name");
+$usersList = $usersStmt->fetchAll();
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $name = $_POST['name'];
+    $type_name = $_POST['type_name'];
+    $manufacturer_name = $_POST['manufacturer_name'];
+    $serial_number = $_POST['serial_number'];
+    $room_id = $_POST['room_id'];
+    $status = $_POST['status'];
+    $user_id = $_POST['user_id']; // Наш новый ответственный
+
+    try {
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare("SELECT type_id FROM EquipmentType WHERE type_name = ?");
+        $stmt->execute([$type_name]);
+        $type_id = $stmt->fetchColumn();
+        
+        if (!$type_id) {
+            $stmt = $pdo->prepare("INSERT INTO EquipmentType (type_name) VALUES (?) RETURNING type_id");
+            $stmt->execute([$type_name]);
+            $type_id = $stmt->fetchColumn();
+        }
+        
+
+
+
+
+
+
+
+
+$stmt = $pdo->prepare("SELECT manufacturer_id FROM Manufacturers WHERE company_name = ?");
+        $stmt->execute([$manufacturer_name]);
+        $manufacturer_id = $stmt->fetchColumn();
+        if (!$manufacturer_id) {
+            $stmt = $pdo->prepare("INSERT INTO Manufacturers (company_name) VALUES (?) RETURNING manufacturer_id");
+            $stmt->execute([$manufacturer_name]);
+            $manufacturer_id = $stmt->fetchColumn();
+        }
+
+        $stmt = $pdo->prepare("INSERT INTO Equipment (name, type_id, manufacturer_id, serial_number, room_id, status, purchase_date) VALUES (?, ?, ?, ?, ?, ?, CURRENT_DATE) RETURNING equipment_id");
+        $stmt->execute([$name, $type_id, $manufacturer_id, $serial_number, $room_id, $status]);
+        $new_equipment_id = $stmt->fetchColumn();
+
+        // ЕСЛИ ВЫБРАН ОТВЕТСТВЕННЫЙ - ЗАПИСЫВАЕМ ЕГО В ИСТОРИЮ
+        if (!empty($user_id)) {
+            $usageStmt = $pdo->prepare("INSERT INTO EquipmentUsage (equipment_id, user_id, start_date) VALUES (?, ?, CURRENT_DATE)");
+            $usageStmt->execute([$new_equipment_id, $user_id]);
+        }
+
+        $pdo->commit();
+        header("Location: index.php");
+        exit();
+
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+
+$error = "Ошибка при сохранении: " . $e->getMessage();
+    }
+}
+?>
+
+
+
+
+
+
+<h2>Регистрация нового оборудования</h2>
+<?php if (!empty($error)) echo "<p style='color:red;'>$error</p>"; ?>
+<form method="post" action="" style="max-width: 400px; display: flex; 
+flex-direction: column; gap: 10px;">
+    <label>Наименование:</label>
+    <input type="text" name="name" required>
+
+    <label>Тип оборудования:</label>
+    <input type="text" name="type_name" list="types" required>
+    <datalist id="types">
+        <option value="Системный блок">
+        <option value="Монитор">
+        <option value="МФУ">
+    </datalist>
+
+    <label>Производитель:</label>
+    <input type="text" name="manufacturer_name" list="manufacturers" required>
+    <datalist id="manufacturers">
+        <option value="HP">
+        <option value="Dell">
+        <option value="Lenovo">
+    </datalist>
+
+    <label>Серийный номер:</label>
+    <input type="text" name="serial_number" required>
+
+<label>ID Кабинета размещения:</label>
+    <input type="number" name="room_id" required>
+    <label>Ответственный сотрудник (МОЛ):</label>
+    <select name="user_id">
+        <option value="">-- Не назначен --</option>
+        <?php foreach ($usersList as $u): ?>
+            <option value="<?= htmlspecialchars($u['user_id']) ?>"><?= htmlspecialchars($u['full_name']) ?></option>
+        <?php endforeach; ?>
+    
+
+
+
+
+
+</select>
+ <label>Статус:</label>
+    <select name="status">
+        <option value="В работе">В работе</option>
+        <option value="На складе">На складе</option>
+        <option value="В ремонте">В ремонте</option>
+    </select>
+    <button type="submit" class="btn" style="margin-top: 
+10px;">Сохранить в базу</button>
+</form>
+
+</div>
+</body>
+</html>
+
+Файл редактирования оборудования (edit.php)
+<?php
+require_once 'db.php';
+include 'header.php';
+
+$id = $_GET['id'] ?? null;
+if (!$id) { header("Location: index.php"); exit(); }
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $sql = "UPDATE Equipment SET 
+            name = :name, 
+            status = :status, 
+            room_id = :room_id, 
+            serial_number = :serial_number 
+            WHERE equipment_id = :id";
+    
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        ':name' => $_POST['name'],
+        ':status' => $_POST['status'],
+        
+
+
+
+
+
+':room_id' => $_POST['room_id'],
+        ':serial_number' => $_POST['serial_number'],
+        ':id' => $id
+    ]);
+    header("Location: index.php");
+    exit();
+}
+$stmt = $pdo->prepare("SELECT * FROM Equipment WHERE equipment_id = ?");
+$stmt->execute([$id]);
+$eq = $stmt->fetch();
+
+$rooms = $pdo->query("SELECT * FROM Rooms ORDER BY room_number")->fetchAll();
+?>
+
+<h2>Редактирование оборудования #<?= $id ?></h2>
+
+<div style="background: #fff; padding: 20px; border-radius: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.2); max-width: 500px;">
+    <form method="POST">
+        <div style="margin-bottom: 15px;">
+            <label>Наименование:</label>
+            <input type="text" name="name" value="<?= htmlspecialchars($eq['name']) ?>" required style="width: 100%; padding: 8px;">
+        </div>
+        
+        <div style="margin-bottom: 15px;">
+            <label>Серийный номер:</label>
+            <input type="text" name="serial_number" value="<?= htmlspecialchars($eq['serial_number']) ?>" required style="width: 100%; padding: 8px;">
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            
+
+
+
+
+
+<label>Статус:</label>
+            <select name="status" style="width: 100%; padding: 8px;">
+                <option value="В работе" <?= $eq['status'] == 'В работе' ? 'selected' : '' ?>>В работе</option>
+                <option value="На складе" <?= $eq['status'] == 'На складе' ? 'selected' : '' ?>>На складе</option>
+                <option value="В ремонте" <?= $eq['status'] == 'В 
+ремонте' ? 'selected' : '' ?>>В ремонте</option>
+            </select>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <label>Кабинет:</label>
+            <select name="room_id" style="width: 100%; padding: 8px;">
+                <?php foreach ($rooms as $r): ?>
+                    <option value="<?= $r['room_id'] ?>" <?= $eq['room_id'] == $r['room_id'] ? 'selected' : '' ?>>
+                        <?= $r['room_number'] ?> (<?= $r['purpose'] ?>)
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <button type="submit" class="btn-submit" style="background: #28a745; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">Сохранить изменения</button>
+        <a href="index.php" style="margin-left: 10px; color: #666; text-decoration: none;">Отмена</a>
+    </form>
+</div>
+</div></body></html>
+
+
+
+
+
+
+
+Файл безопасного удаления (delete.php)
+<?php
+require_once 'db.php';
+if (isset($_GET['id']) && is_numeric($_GET['id'])) {
+    $equipment_id = $_GET['id'];
+
+    try {
+       
+        $pdo->beginTransaction();
+$stmt_usage = $pdo->prepare("DELETE FROM EquipmentUsage WHERE equipment_id = :id");
+        $stmt_usage->execute([':id' => $equipment_id]);
+
+        // ШАГ 2: Теперь безопасно удаляем само оборудование из главной таблицы
+        $stmt_equip = $pdo->prepare("DELETE FROM Equipment WHERE equipment_id = :id");
+        $stmt_equip->execute([':id' => $equipment_id]);
+        $pdo->commit();
+
+    } catch (\PDOException $e) {
+        // Если что-то пошло не так, отменяем удаление и выводим ошибку
+        $pdo->rollBack();
+        die("Ошибка при удалении: " . $e->getMessage());
+    }
+}
+
+header("Location: index.php");
+exit();
+?>
+
+
+
+
+
+
+
+Справочник производителей (manufacturers.php)
+<?php
+require_once 'db.php';
+include 'header.php';
+
+$error = '';
+
+if (isset($_GET['delete_id']) && is_numeric($_GET['delete_id'])) {
+    $del_id = $_GET['delete_id']
+ // Проверка: есть ли оборудование этого бренда?
+    $check = $pdo->prepare("SELECT COUNT(*) FROM Equipment WHERE manufacturer_id = ?");
+    $check->execute([$del_id]);
+    
+    if ($check->fetchColumn() > 0) {
+        $error = "Нельзя удалить производителя, так как его оборудование числится в базе!";
+    } else {
+ $stmt = $pdo->prepare("DELETE FROM Manufacturers WHERE manufacturer_id = ?");
+        $stmt->execute([$del_id]);
+        header("Location: manufacturers.php");
+        exit();
+    }
+}
+
+if ($_SERVER["REQUEST_METHOD"] == "POST" && !empty($_POST['company_name'])) {
+    $stmt = $pdo->prepare("INSERT INTO Manufacturers (company_name, country) VALUES (?, ?)");
+    $stmt->execute([$_POST['company_name'], $_POST['country']]);
+    header("Location: manufacturers.php");
+    exit();
+}
+
+
+
+
+
+
+
+$manufacturers = $pdo->query("SELECT * FROM Manufacturers ORDER BY manufacturer_id ASC")->fetchAll();
+?>
+
+<h2>Справочник: Производители</h2>
+<?php if ($error): ?>
+    <div style="color: red; background: #ffdada; padding: 10px; margin-bottom: 15px;"><?= $error ?></div>
+<?php endif; ?>
+
+<div style="background: #fff; padding: 20px; border-radius: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.2); max-width: 500px; margin-bottom: 20px;">
+    <form method="POST">
+        <div style="margin-bottom: 10px;">
+            <label>Название компании:</label>
+            <input type="text" name="company_name" required style="width: 100%; padding: 8px;">
+        </div
+<div style="margin-bottom: 15px;">
+            <label>Страна:</label>
+            <input type="text" name="country" style="width: 100%; padding: 8px;">
+        </div>
+        <button type="submit" class="btn-submit" style="background: #007bff; color: white; padding: 10px; border: none; cursor: pointer;">Добавить</button>
+    </form>
+</div>
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Компания</th>
+        <th>Страна</th>
+        <th>Действие</th>
+    </tr>
+   
+
+
+
+
+
+
+ <?php foreach ($manufacturers as $m): ?>
+    <tr>
+        <td><?= $m['manufacturer_id'] ?></td>
+        <td><?= htmlspecialchars($m['company_name']) ?></td>
+        <td><?= htmlspecialchars($m['country']) ?></td>
+        <td><a href="manufacturers.php?delete_id=<?= $m['manufacturer_id'] ?>" style="color: red;" onclick="return confirm('Удалить?');">✖</a></td>
+    </tr>
+    <?php endforeach; ?>
+</table>
+</div></body></html>
+Справочник типов (types.php)
+<?php
+require_once 'db.php';
+include 'header.php';
+$error = '';
+if (isset($_GET['delete_id']) && is_numeric($_GET['delete_id'])) {
+    $del_id = $_GET['delete_id'];
+        $check_stmt = $pdo->prepare("SELECT COUNT(*) FROM Equipment WHERE type_id = ?");
+    $check_stmt->execute([$del_id]);
+    $count = $check_stmt->fetchColumn();
+    if ($count > 0) {
+        $error = "Внимание: Нельзя удалить этот тип! В базе числится $count ед. оборудования этого типа. Сначала спишите их или измените им тип.";
+    } else {
+        $del_stmt = $pdo->prepare("DELETE FROM EquipmentType WHERE type_id = ?");
+        $del_stmt->execute([$del_id]);
+
+?delete_id=...
+        header("Location: types.php");
+        exit();
+    }
+}
+
+
+
+
+
+
+if ($_SERVER["REQUEST_METHOD"] == "POST" && !empty($_POST['type_name'])) {
+    $type_name = trim($_POST['type_name']);
+    $specialization = trim($_POST['specialization']);
+    
+    $sql = "INSERT INTO EquipmentType (type_name, specialization) VALUES (:type_name, :specialization)";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        ':type_name' => $type_name,
+        ':specialization' => $specialization
+    ]);
+header("Location: types.php");
+    exit();
+}
+// Получаем список всех существующих типов
+$stmt = $pdo->query("SELECT * FROM EquipmentType ORDER BY type_id ASC");
+$types = $stmt->fetchAll();
+?>
+<h2>Справочник: Типы оборудования</h2>
+<?php if ($error): ?>
+    <div style="background: #f8d7da; color: #721c24; padding: 15px; margin-bottom: 20px; border: 1px solid #f5c6cb; border-radius: 5px; font-weight: bold;">
+        <?= $error ?>
+    </div>
+<?php endif; ?>
+<div style="background: #fff; padding: 20px; border-radius: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.2); max-width: 500px; margin-bottom: 20px;">
+    <h3 style="margin-top: 0;">Добавить новый тип</h3>
+    <form method="POST" action="types.php">
+        <div style="margin-bottom: 10px;">
+            <label style="display: block; font-weight: bold; margin-bottom: 5px;">Название (например, Клавиатура):</label>
+            <input type="text" name="type_name" required style="width: 
+
+
+
+
+
+
+100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+</div>
+        <div style="margin-bottom: 15px;">
+            <label style="display: block; font-weight: bold; margin-bottom: 5px;">Специализация (назначение):</label>
+            <input type="text" name="specialization" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+        </div>
+        <button type="submit" style="background: #007bff; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Сохранить</button>
+    </form>
+</div>
+<table>
+    <thead>
+<tr>
+            <th>ID</th>
+            <th>Название типа</th>
+            <th>Специализация</th>
+            <th>Действия</th> </tr>
+    </thead>
+    <tbody>
+        <?php foreach ($types as $type): ?>
+        <tr>
+            <td><?= $type['type_id'] ?></td>
+            <td><?= htmlspecialchars($type['type_name']) ?></td>
+            <td><?= htmlspecialchars($type['specialization']) ?></td>
+            <td>
+                <a href="types.php?delete_id=<?= $type['type_id'] ?>" 
+                   style="color: red; text-decoration: none; font-weight: bold;" 
+                   onclick="return confirm('Точно удалить этот тип оборудования?');">✖ Удалить</a>
+            
+
+
+
+
+
+
+</td>
+        </tr>
+        <?php endforeach; ?>
+    </tbody>
+</table>
+</div>
+</body>
+</html> 
